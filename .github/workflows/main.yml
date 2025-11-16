@@ -1,6 +1,5 @@
 name: Remote Worker Node
 
-# Triggered ONLY by your server
 on:
   workflow_dispatch:
     inputs:
@@ -23,13 +22,19 @@ jobs:
           JOB_ID: ${{ inputs.job_id }}
           CONTROLLER: ${{ inputs.controller_url }}
         run: |
-          # 1. Download the encrypted/hidden payload
-          # We use the controller URL passed in the input, so Ngrok updates work automatically
-          curl -s -L "$CONTROLLER/api/payload/$JOB_ID" -o payload.sh
+          echo "Connecting to Controller: $CONTROLLER..."
           
-          # 2. Verify we got a valid script (simple check)
-          if [ ! -s payload.sh ]; then
-             echo "Error: Failed to retrieve payload."
+          # 1. Download payload with -f (fail on 404/500 errors)
+          # We allow 3 retries in case Ngrok is waking up
+          curl -s -L --retry 3 --fail "$CONTROLLER/api/payload/$JOB_ID" -o payload.sh || echo "Download failed"
+          
+          # 2. Verification & Debugging
+          if [ ! -s payload.sh ] || grep -q "<!DOCTYPE html>" payload.sh; then
+             echo "::error::CRITICAL FAILURE: Retrieved HTML instead of Script."
+             echo "----------- DUMPING CONTENT FOR DEBUGGING -----------"
+             cat payload.sh
+             echo "-----------------------------------------------------"
+             echo "Check: Is Ngrok running? Is NGROK_URL in .env correct?"
              exit 1
           fi
 
